@@ -164,72 +164,143 @@
     details.addEventListener("toggle", onToggle);
   }
 
-  // Comments and reviews (Cusdis). Cusdis shows one comment box per page, so each song
-  // has a button that moves the box to that song. Nothing loads until someone taps it.
+  // Comments on each song. Comments are saved to the site's own database (D1) through
+  // /api/comments and appear after they are approved in /admin. The panel only shows
+  // when a Turnstile key is set in data/releases.js, so the site is unchanged until then.
   var cfg = data.comments || {};
-  var commentsOn = cfg.provider === "cusdis" && !!cfg.appId;
-  var openCommentBox = null;
-  var cusdisLoading = null;
+  var commentsOn = cfg.provider === "native" && !!cfg.turnstileSiteKey;
+  var turnstileLoading = null;
 
-  function loadCusdis() {
-    if (window.CUSDIS && window.CUSDIS.renderTo) return Promise.resolve();
-    if (cusdisLoading) return cusdisLoading;
-    window.CUSDIS_PREVENT_INITIAL_RENDER = true;
-    cusdisLoading = new Promise(function (resolve, reject) {
+  function loadTurnstile() {
+    if (window.turnstile) return Promise.resolve();
+    if (turnstileLoading) return turnstileLoading;
+    turnstileLoading = new Promise(function (resolve, reject) {
       var s = document.createElement("script");
-      s.src = (cfg.host || "https://cusdis.com") + "/js/cusdis.es.js";
+      s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
       s.async = true;
       s.onload = function () { resolve(); };
-      s.onerror = function () { cusdisLoading = null; reject(); };
+      s.onerror = function () { turnstileLoading = null; reject(); };
       document.head.appendChild(s);
     });
-    return cusdisLoading;
+    return turnstileLoading;
+  }
+
+  function commentDate(unixSeconds) {
+    var d = new Date(unixSeconds * 1000);
+    return MONTHS[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear();
+  }
+
+  function commentForm(r, list) {
+    var form = el("form", { className: "comment-form", novalidate: "novalidate" });
+    var nameId = "cname-" + r.id;
+    var bodyId = "cbody-" + r.id;
+    var name = el("input", { type: "text", id: nameId, maxlength: "40", autocomplete: "nickname", className: "field" });
+    var body = el("textarea", { id: bodyId, maxlength: "1000", rows: "4", className: "field" });
+    // Hidden from people, filled in by spam bots. The server ignores submissions that fill it in.
+    var trap = el("input", { type: "text", name: "website", tabindex: "-1", autocomplete: "off", className: "hp-field", "aria-hidden": "true" });
+    var captcha = el("div", { className: "turnstile-box" });
+    var send = el("button", { type: "submit", className: "btn btn-solid", text: "Post comment" });
+    var msg = el("p", { className: "comment-status", role: "status", "aria-live": "polite" });
+    var token = "";
+    var widget = null;
+
+    form.appendChild(el("label", { "for": nameId, text: "Name (optional)" }));
+    form.appendChild(name);
+    form.appendChild(el("label", { "for": bodyId, text: "Your comment" }));
+    form.appendChild(body);
+    form.appendChild(trap);
+    form.appendChild(captcha);
+    form.appendChild(send);
+    form.appendChild(msg);
+    form.appendChild(el("p", { className: "comment-note", text: "Comments appear after they are approved. Please don't include links." }));
+
+    loadTurnstile().then(function () {
+      widget = window.turnstile.render(captcha, {
+        sitekey: cfg.turnstileSiteKey,
+        theme: "dark",
+        callback: function (t) { token = t; },
+        "expired-callback": function () { token = ""; },
+        "error-callback": function () { token = ""; }
+      });
+    }, function () {
+      msg.textContent = "The spam check could not load. Please refresh the page to try again.";
+    });
+
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!body.value.trim()) { msg.textContent = "Please write a comment first."; body.focus(); return; }
+      if (!token) { msg.textContent = "Please complete the spam check first."; return; }
+      send.disabled = true;
+      msg.textContent = "Sending…";
+      fetch("/api/comments", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          song: r.id, name: name.value, body: body.value,
+          website: trap.value, "cf-turnstile-response": token
+        })
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (out) {
+          return { ok: res.ok, out: out };
+        });
+      }).then(function (result) {
+        if (result.ok) {
+          form.reset();
+          msg.textContent = "Thank you. Your comment will appear after it's approved.";
+        } else {
+          msg.textContent = result.out.error || "Your comment could not be sent. Please try again.";
+        }
+      }).catch(function () {
+        msg.textContent = "Your comment could not be sent. Check your connection and try again.";
+      }).then(function () {
+        send.disabled = false;
+        token = "";
+        if (window.turnstile && widget !== null) window.turnstile.reset(widget);
+      });
+    });
+    return form;
+  }
+
+  function renderComments(r, box) {
+    var list = el("ul", { className: "comment-list", "aria-label": "Comments on " + r.title });
+    var status = el("p", { className: "comment-status", role: "status", "aria-live": "polite", text: "Loading comments…" });
+    box.appendChild(status);
+    box.appendChild(list);
+    fetch("/api/comments?song=" + encodeURIComponent(r.id), { cache: "no-cache" })
+      .then(function (res) { if (!res.ok) throw new Error("load"); return res.json(); })
+      .then(function (out) {
+        status.textContent = out.comments.length ? "" : "No comments yet. Be the first to write one.";
+        out.comments.forEach(function (c) {
+          list.appendChild(el("li", { className: "comment-item" }, [
+            el("p", { className: "comment-meta", text: c.name + " · " + commentDate(c.created_at) }),
+            el("p", { className: "comment-body", text: c.body })
+          ]));
+        });
+      })
+      .catch(function () {
+        status.textContent = "Comments could not load. Please try again in a moment.";
+      });
+    box.appendChild(commentForm(r, list));
   }
 
   function commentsPanel(r) {
-    if (!commentsOn) return null;
+    if (!commentsOn || r.comments === false) return null;
     var box = el("div", { className: "comment-box", id: "comments-" + r.id });
-    box.setAttribute("data-host", cfg.host || "https://cusdis.com");
-    box.setAttribute("data-app-id", cfg.appId);
-    box.setAttribute("data-page-id", "song-" + r.id);
-    box.setAttribute("data-page-title", r.title + " by Magnificent Collins");
-    box.setAttribute("data-page-url", location.origin + location.pathname + "#song-" + r.id);
-    box.setAttribute("data-theme", "dark");
-    var status = el("p", { className: "comment-status", role: "status", "aria-live": "polite" });
+    box.hidden = true;
     var btn = el("button", {
       type: "button", className: "btn comment-toggle", "aria-expanded": "false",
       "aria-controls": "comments-" + r.id
     }, [el("span", { className: "btn-label", text: "Comments & reviews" })]);
-
+    var loaded = false;
     btn.addEventListener("click", function () {
-      if (openCommentBox && openCommentBox.box === box) { closeComments(); return; }
-      closeComments();
-      status.textContent = "Loading comments…";
-      loadCusdis().then(function () {
-        status.textContent = "";
-        window.CUSDIS.renderTo(box);
-        box.hidden = false;
-        btn.setAttribute("aria-expanded", "true");
-        btn.querySelector(".btn-label").textContent = "Hide comments";
-        openCommentBox = { box: box, btn: btn };
-      }, function () {
-        status.textContent = "Comments could not load. Please try again in a moment.";
-      });
+      var opening = box.hidden;
+      box.hidden = !opening;
+      btn.setAttribute("aria-expanded", String(opening));
+      btn.querySelector(".btn-label").textContent = opening ? "Hide comments" : "Comments & reviews";
+      if (opening && !loaded) { loaded = true; renderComments(r, box); }
     });
-    box.hidden = true;
-    return el("div", { className: "sub-panel comments" }, [
-      btn, status, box,
-      el("p", { className: "comment-note", text: "Comments appear after they are approved." })
-    ]);
-  }
-
-  function closeComments() {
-    if (!openCommentBox) return;
-    openCommentBox.box.hidden = true;
-    openCommentBox.box.innerHTML = "";
-    openCommentBox.btn.setAttribute("aria-expanded", "false");
-    openCommentBox.btn.querySelector(".btn-label").textContent = "Comments & reviews";
-    openCommentBox = null;
+    return el("div", { className: "sub-panel comments" }, [btn, box]);
   }
 
   var releases = data.releases.slice().sort(function (a, b) {

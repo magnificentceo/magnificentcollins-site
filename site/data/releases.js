@@ -16,7 +16,9 @@
   (for example "Line one\nLine two") and a blank line between verses with \n\n.
   Leave it as "" and no Lyrics panel shows for that song.
 
-  Comments: "appId" under "comments" is your Cusdis website ID. Leave it "" to hide comments.
+  Comments: set "turnstileSiteKey" under "comments" to your Cloudflare Turnstile site key.
+  Leave it "" and no comment panel shows. To hide comments on one song only, add  "comments": false
+  to that song's block.
 
   Each link needs a "service" name and an exact "url". Add  "hidden": true  to keep a link
   in this file without showing a button. Services named "All platforms" and "Buy on Amazon"
@@ -66,9 +68,8 @@ window.SITE_DATA = {
   "featured": "i-dey",
   "accent": "#E3B23C",
   "comments": {
-    "provider": "cusdis",
-    "host": "https://cusdis.com",
-    "appId": ""
+    "provider": "native",
+    "turnstileSiteKey": ""
   },
   "releases": [
     {

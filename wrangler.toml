@@ -1,0 +1,12 @@
+# Used by the Wrangler tool for local testing and database migrations.
+# Cloudflare Pages reads the site's live settings (including the D1 binding) from the
+# Pages dashboard, so keep the binding there too. See HANDOVER.txt, section 7.
+name = "magnificentcollins-site"
+pages_build_output_dir = "site"
+compatibility_date = "2026-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mc-site"
+database_id = "30dc48b8-67ff-408d-a76c-dc6a93c83fae"
+migrations_dir = "db/migrations"

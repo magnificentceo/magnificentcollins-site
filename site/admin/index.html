@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Comments admin | Magnificent Collins</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+  <main id="main">
+    <h1>Comments</h1>
+    <p class="muted">Only you can see this page. Approved comments appear on the song pages.</p>
+    <div class="tabs" role="group" aria-label="Show comments">
+      <button type="button" class="tab" data-status="pending" aria-pressed="true">Waiting</button>
+      <button type="button" class="tab" data-status="approved" aria-pressed="false">Approved</button>
+      <button type="button" class="tab" data-status="hidden" aria-pressed="false">Hidden</button>
+      <button type="button" class="tab" data-status="all" aria-pressed="false">All</button>
+    </div>
+    <p class="status" id="msg" role="status" aria-live="polite"></p>
+    <ul class="list" id="list"></ul>
+  </main>
+  <script src="/admin/admin.js"></script>
+</body>
+</html>

@@ -115,9 +115,9 @@ WHAT IS IN THIS ZIP
   quotes. Write \n where a new line starts and \n\n for a blank line between verses.
   A song with "lyrics": "" shows no Lyrics panel.
 
-  Comments and reviews use Cusdis (https://cusdis.com), free plan: 1 website,
-  100 approved comments a month. Visitors do not need an account. Nothing appears on your
-  site until you approve it in your Cusdis dashboard.
+  Comments are saved in the site's own database (Cloudflare D1), not on a third-party service.
+  Visitors do not need an account. Nothing appears on the site until you approve it at
+  https://magnificentcollins.com/admin/ (you sign in with an email code, see section 7).
   Setup (one time, needs your sign-in):
     1. Sign up at https://cusdis.com and add a website (any name, for example
        "Magnificent Collins").
@@ -224,3 +224,54 @@ Every link from the catalogue appears on the site exactly as collected, with the
   The biggest risk is your accounts, not the code. Turn on two-factor authentication
   (an authenticator app) for: Cloudflare (domain and hosting), GitHub (site files),
   your Gmail (password resets for everything else) and later Cusdis.
+
+
+------------------------------------------------------------
+7. TURNING ON COMMENTS (one time setup, in order)
+------------------------------------------------------------
+Comments are built but stay hidden until steps 1 to 4 are done. Until then the site looks
+exactly as it did before.
+
+  1. Turnstile (free, Cloudflare's spam check):
+     Dashboard > Turnstile > Add widget. Name: Magnificent Collins. Domain: magnificentcollins.com
+     (add magnificentcollins.pages.dev too, for testing). Widget mode: Managed.
+     Copy the SITE KEY (goes in the website) and the SECRET KEY (goes in Cloudflare, step 3).
+
+  2. Admin sign-in (Cloudflare Access, free for up to 50 users):
+     Dashboard > Zero Trust. If asked, choose a team name and the Free plan.
+     Access > Applications > Add an application > Self-hosted.
+     Application domain: magnificentcollins.com, paths: /admin and /api/admin
+     (add both paths, or add two applications).
+     Policy: Allow, Include: Emails, your own email address only.
+     Login method: One-time PIN (default). Copy the Application Audience (AUD) tag and
+     your team domain (looks like yourteam.cloudflareaccess.com).
+
+  3. Connect the database and add secrets to the Pages project:
+     Workers & Pages > magnificentcollins-site > Settings.
+     Functions > D1 database bindings > Add binding. Variable name: DB. Database: mc-site.
+     Do this for BOTH Production and Preview.
+     Environment variables (Production and Preview), mark the secret ones as "Encrypt":
+       TURNSTILE_SECRET   the Turnstile secret key from step 1
+       IP_SALT            any long random text, for example 40 random letters and numbers
+       ACCESS_TEAM_DOMAIN yourteam.cloudflareaccess.com (team domain from step 2)
+       ACCESS_AUD         the Application Audience tag from step 2
+     Never paste these values into GitHub or a chat.
+
+  4. Turn comments on:
+     Open site/data/releases.js and paste the Turnstile SITE key between the quotes after
+     "turnstileSiteKey". Commit the change, then check the preview link before it goes live.
+
+  To hide comments on one song only, add  "comments": false  to that song's block.
+
+  Moderating: open https://magnificentcollins.com/admin/ and sign in with the email code.
+  "Waiting" shows new comments. Approve shows them on the site, Hide removes them without
+  deleting, Delete removes them for good.
+
+  Testing on your computer (optional): install Node.js, then in the project folder run
+    npx wrangler d1 migrations apply DB --local
+    npx wrangler pages dev site --d1 DB=mc-site --port 8788
+  The local test needs a file named .dev.vars with the four values above, and it never goes
+  to GitHub (.gitignore blocks it).
+
+  Rolling back: the Cloudflare Pages Deployments page lets you roll back the site. The
+  comments database can be restored to an earlier point in time from the D1 database page.
