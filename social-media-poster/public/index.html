@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SOCIAL MEDIA POSTER</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <h1>SOCIAL MEDIA POSTER</h1>
+    <p>Drop a video, write one caption, and send it out. You add the audio and press publish in each app.</p>
+  </header>
+
+  <main>
+    <section class="node source" id="source" aria-labelledby="source-title">
+      <h2 id="source-title">1. Your video and caption</h2>
+
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="video/mp4,video/quicktime,video/x-m4v,video/webm" hidden>
+        <span id="drop-text">Drop a video here, or click to choose one</span>
+        <progress id="progress" value="0" max="100" hidden></progress>
+      </label>
+
+      <div class="file-row" id="file-row" hidden>
+        <span id="file-name"></span>
+        <button type="button" class="ghost" id="reveal">Show file</button>
+      </div>
+
+      <label class="field">
+        <span>Caption (fills every platform you have not edited on its own)</span>
+        <textarea id="caption" rows="3" placeholder="Write your caption"></textarea>
+      </label>
+
+      <button type="button" class="primary" id="post" disabled>Post to selected platforms</button>
+      <p class="hint" id="post-hint">Upload a video to begin.</p>
+    </section>
+
+    <div class="stem" aria-hidden="true"></div>
+
+    <section class="branches" id="platforms" aria-label="Platforms"></section>
+  </main>
+
+  <section class="activity" aria-labelledby="activity-title">
+    <h2 id="activity-title">Activity</h2>
+    <ol id="log"><li class="muted">Nothing yet.</li></ol>
+  </section>
+
+  <script src="/app.js"></script>
+</body>
+</html>
