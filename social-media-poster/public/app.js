@@ -59,17 +59,30 @@ const state = {
 
 // ---------- theme ----------
 
+// Browsers can block site storage. The theme still works without it.
+function savedTheme() {
+  try {
+    return localStorage.getItem('theme');
+  } catch {
+    return null;
+  }
+}
+
 function applyTheme(name) {
   document.documentElement.dataset.theme = name;
   els.theme.textContent = name === 'black' ? 'Switch to paper' : 'Switch to black';
-  localStorage.setItem('theme', name);
+  try {
+    localStorage.setItem('theme', name);
+  } catch {
+    /* not remembered, but the page still works */
+  }
 }
 
 els.theme.addEventListener('click', () => {
   applyTheme(document.documentElement.dataset.theme === 'black' ? 'paper' : 'black');
 });
 
-applyTheme(localStorage.getItem('theme') === 'black' ? 'black' : 'paper');
+applyTheme(savedTheme() === 'black' ? 'black' : 'paper');
 
 // ---------- small helpers ----------
 
@@ -595,8 +608,25 @@ function renderPlatforms(list) {
   els.platforms.innerHTML = '';
   for (const p of list) els.platforms.appendChild(buildCard(p));
   refreshCards();
-  initThread();
+  try {
+    initThread();
+  } catch (err) {
+    // The cards still work without the thread.
+    showProblem(`The thread could not start: ${err.message}`);
+  }
 }
+
+// Show a problem on the page, so it is never silent.
+function showProblem(message) {
+  els.hint.textContent = message;
+  els.hint.style.color = 'var(--bad)';
+  log(message);
+}
+
+window.addEventListener('error', (event) => showProblem(`Script error: ${event.message}`));
+window.addEventListener('unhandledrejection', (event) =>
+  showProblem(`Something failed: ${event.reason?.message || event.reason}`),
+);
 
 els.caption.addEventListener('input', refreshCards);
 
@@ -695,10 +725,11 @@ async function init() {
   requestAnimationFrame(tick);
   try {
     state.platforms = await api('/api/platforms');
-    renderPlatforms(state.platforms);
   } catch (err) {
-    els.hint.textContent = `Could not load platforms: ${err.message}`;
+    showProblem(`Could not load the platforms: ${err.message}. Is the server still running?`);
+    return;
   }
+  renderPlatforms(state.platforms);
 }
 
 init();
