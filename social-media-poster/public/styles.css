@@ -45,17 +45,23 @@ main {
 .node {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 26px;
   padding: 22px;
   max-width: 620px;
   margin: 0 auto;
 }
 
+/* The thread: dashes that travel down (and across) from the source to each platform. */
+@keyframes flowY { from { background-position: 0 0; } to { background-position: 0 14px; } }
+@keyframes flowX { from { background-position: 0 0; } to { background-position: 14px 0; } }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+
 .stem {
   width: 2px;
   height: 36px;
-  background: var(--line);
   margin: 0 auto;
+  background-image: repeating-linear-gradient(to bottom, #8a8a8a 0 6px, transparent 6px 14px);
+  animation: flowY 0.7s linear infinite;
 }
 
 .branches {
@@ -73,14 +79,16 @@ main {
   top: 0;
   left: 10%;
   right: 10%;
-  border-top: 2px solid var(--line);
+  height: 2px;
+  background-image: repeating-linear-gradient(to right, #8a8a8a 0 6px, transparent 6px 14px);
+  animation: flowX 0.7s linear infinite;
 }
 
 .card {
   position: relative;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 22px;
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -95,10 +103,37 @@ main {
   content: "";
   position: absolute;
   top: -36px;
-  left: 50%;
+  left: calc(50% - 1px);
+  width: 2px;
   height: 36px;
-  border-left: 2px solid var(--line);
+  background-image: repeating-linear-gradient(to bottom, #8a8a8a 0 6px, transparent 6px 14px);
+  animation: flowY 0.7s linear infinite;
 }
+
+/* Floating platform chip */
+.icon {
+  position: absolute;
+  top: -14px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #000000;
+  box-shadow: 0 6px 18px rgba(255, 255, 255, 0.12), 0 0 0 1px #000;
+  animation: float 3.2s ease-in-out infinite;
+}
+.icon svg { width: 18px; height: 18px; fill: currentColor; }
+.card:nth-child(2) .icon { animation-delay: -0.6s; }
+.card:nth-child(3) .icon { animation-delay: -1.2s; }
+.card:nth-child(4) .icon { animation-delay: -1.8s; }
+.card:nth-child(5) .icon { animation-delay: -2.4s; }
+
+/* A card whose upload is running glows, and its thread line runs brighter. */
+.card.working { border-color: #ffffff; box-shadow: 0 0 0 1px #ffffff, 0 0 24px rgba(255, 255, 255, 0.18); }
+.card.working::before { background-image: repeating-linear-gradient(to bottom, #ffffff 0 6px, transparent 6px 14px); }
 
 .card-head {
   display: flex;
@@ -147,7 +182,7 @@ textarea {
   color: var(--ink);
   background: var(--field);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 12px;
   resize: vertical;
   transition: border-color 0.15s;
 }
@@ -165,7 +200,7 @@ input[type="checkbox"] { accent-color: #ffffff; width: 16px; height: 16px; }
   gap: 10px;
   min-height: 120px;
   border: 2px dashed var(--line);
-  border-radius: 10px;
+  border-radius: 20px;
   padding: 16px;
   text-align: center;
   color: var(--muted);
@@ -190,7 +225,7 @@ button {
   font: inherit;
   font-size: 14px;
   padding: 9px 14px;
-  border-radius: 8px;
+  border-radius: 12px;
   cursor: pointer;
   border: 1px solid #ffffff;
   background: #000000;
@@ -210,7 +245,7 @@ button:not(:disabled):active { transform: scale(0.98); }
 
 .activity { max-width: 1100px; margin: 40px auto 0; }
 .activity ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
-.activity li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; animation: rise 0.2s ease-out; }
+.activity li { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 8px 12px; animation: rise 0.2s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .activity li.muted { color: var(--muted); border-style: dashed; }
 
@@ -219,6 +254,7 @@ button:not(:disabled):active { transform: scale(0.98); }
 @media (max-width: 760px) {
   .branches { grid-template-columns: 1fr; padding-top: 0; padding-left: 24px; }
   .branches::before { display: none; }
-  .card::before { top: -28px; left: -24px; height: 100%; border-left: 2px solid var(--line); }
+  .card::before { top: -28px; left: -24px; height: 100%; width: 2px; }
+  .icon { right: 8px; top: 8px; }
   .card { margin-bottom: 4px; }
 }

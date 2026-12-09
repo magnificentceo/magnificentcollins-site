@@ -2,6 +2,20 @@
 
 const $ = (sel) => document.querySelector(sel);
 
+// Simple monochrome glyphs. Each sits in a white chip and floats on its own rhythm.
+const ICONS = {
+  youtube:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2 6.5A3.5 3.5 0 0 1 5.5 3h13A3.5 3.5 0 0 1 22 6.5v11a3.5 3.5 0 0 1-3.5 3.5h-13A3.5 3.5 0 0 1 2 17.5v-11zM10 9v6l5-3-5-3z"/></svg>',
+  facebook:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 21v-7.5h2.5l.4-3h-2.9V8.6c0-.9.3-1.5 1.5-1.5h1.5V4.4c-.3 0-1.2-.1-2.2-.1-2.2 0-3.7 1.3-3.7 3.8v2.4H8v3h2.6V21h2.9z"/></svg>',
+  instagram:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zm0 2a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H7zm5 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM17 6.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/></svg>',
+  threads:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 12a3.5 3.5 0 1 1-1.2-2.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  tiktok:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3h3c.3 2.6 2 4.3 4.5 4.6v3c-1.6 0-3.1-.5-4.5-1.4V16a5 5 0 1 1-5-5v3a2 2 0 1 0 2 2V3z"/></svg>',
+};
+
 const els = {
   drop: $('#drop'),
   file: $('#file'),
@@ -151,6 +165,7 @@ function buildCard(p) {
   card.dataset.id = p.id;
   card.innerHTML = `
     <div class="card-head">
+      <span class="icon" aria-hidden="true">${ICONS[p.id] || ''}</span>
       <label class="include"><input type="checkbox" checked> <strong></strong></label>
       <span class="mode ${p.mode}">${p.mode === 'api' ? 'Auto upload' : 'Browser'}</span>
     </div>
@@ -228,6 +243,7 @@ function applyJob(job) {
 
     statusEl.textContent = item.status === 'error' ? `Failed: ${item.message}` : item.message || STATUS_TEXT[item.status];
     statusEl.className = `status ${item.status}`;
+    card.classList.toggle('working', item.status === 'uploading' || item.status === 'queued');
 
     if (item.link) {
       linkEl.href = item.link;
