@@ -2,7 +2,7 @@
 
 const $ = (sel) => document.querySelector(sel);
 
-// Simple monochrome glyphs. Each sits in a white chip and floats on its own rhythm.
+// Simple glyphs. Each sits in a chip and floats on its own rhythm.
 const ICONS = {
   youtube:
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2 6.5A3.5 3.5 0 0 1 5.5 3h13A3.5 3.5 0 0 1 22 6.5v11a3.5 3.5 0 0 1-3.5 3.5h-13A3.5 3.5 0 0 1 2 17.5v-11zM10 9v6l5-3-5-3z"/></svg>',
@@ -14,6 +14,15 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 12a3.5 3.5 0 1 1-1.2-2.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   tiktok:
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3h3c.3 2.6 2 4.3 4.5 4.6v3c-1.6 0-3.1-.5-4.5-1.4V16a5 5 0 1 1-5-5v3a2 2 0 1 0 2 2V3z"/></svg>',
+};
+
+// Each thread takes its platform's colour, plus a second colour for the twist.
+const BRAND = {
+  youtube: ['#ff0000', '#ffd1d1'],
+  facebook: ['#1877f2', '#bcd8ff'],
+  instagram: ['#e1306c', '#fdc468'],
+  threads: ['#111111', '#f2f2f2'],
+  tiktok: ['#fe2c55', '#25f4ee'],
 };
 
 const els = {
@@ -29,6 +38,7 @@ const els = {
   hint: $('#post-hint'),
   platforms: $('#platforms'),
   log: $('#log'),
+  theme: $('#theme'),
 };
 
 const STATUS_TEXT = {
@@ -46,6 +56,20 @@ const state = {
   jobId: null,
   jobDone: true,
 };
+
+// ---------- theme ----------
+
+function applyTheme(name) {
+  document.documentElement.dataset.theme = name;
+  els.theme.textContent = name === 'black' ? 'Switch to paper' : 'Switch to black';
+  localStorage.setItem('theme', name);
+}
+
+els.theme.addEventListener('click', () => {
+  applyTheme(document.documentElement.dataset.theme === 'black' ? 'paper' : 'black');
+});
+
+applyTheme(localStorage.getItem('theme') === 'black' ? 'black' : 'paper');
 
 // ---------- small helpers ----------
 
@@ -187,6 +211,338 @@ els.reveal.addEventListener('click', () => {
   );
 });
 
+// ---------- the thread: a rope physics simulation on a canvas ----------
+//
+// Each platform hangs from the source box on its own rope. Every rope is a
+// chain of points linked by fixed-length segments, pulled down by gravity.
+// You can drag a platform's knob (the bead at the top of its card), or grab
+// any point on a string and pull it. Let go and the rope swings back.
+
+const SEGMENTS = 22; // points per rope
+const GRAVITY = 0.42;
+const DAMPING = 0.99;
+const ITERATIONS = 10; // constraint passes per frame: more = stiffer string
+
+const thread = {
+  canvas: $('#thread'),
+  ctx: null,
+  W: 0,
+  H: 0,
+  anchor: { x: 0, y: 0 }, // where the source box's string starts
+  ropes: [],
+  drag: null,
+};
+thread.ctx = thread.canvas.getContext('2d');
+
+// Canvas coordinates for a pointer event.
+function localXY(event) {
+  const box = thread.canvas.getBoundingClientRect();
+  return { x: event.clientX - box.left, y: event.clientY - box.top };
+}
+
+// Where a platform's knob rests: centred on its card, just above the card.
+function restPoint(index) {
+  const zone = thread.canvas.getBoundingClientRect();
+  const card = els.platforms.children[index];
+  if (!card) return { x: thread.W / 2, y: thread.H - 6 };
+  const cr = card.getBoundingClientRect();
+  return { x: cr.left + cr.width / 2 - zone.left, y: thread.H - 6 };
+}
+
+// Keep the canvas sized to its box, and move the anchor under the source box.
+function sizeThread() {
+  const box = thread.canvas.getBoundingClientRect();
+  if (!box.width) return; // hidden on small screens
+  const oldW = thread.W;
+  const oldH = thread.H;
+  thread.W = box.width;
+  thread.H = box.height;
+
+  const dpr = window.devicePixelRatio || 1;
+  thread.canvas.width = Math.round(box.width * dpr);
+  thread.canvas.height = Math.round(box.height * dpr);
+  thread.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const src = $('#source').getBoundingClientRect();
+  thread.anchor = { x: src.left + src.width / 2 - box.left, y: 6 };
+
+  // Keep each knob in the same relative place when the window size changes.
+  if (oldW) {
+    for (const rope of thread.ropes) {
+      rope.knob.x *= thread.W / oldW;
+      rope.knob.y *= thread.H / oldH;
+    }
+  }
+}
+
+// Lay a rope out from the anchor to its knob, with a little slack so it sags.
+function initRope(rope) {
+  const A = thread.anchor;
+  const E = rope.knob;
+  const dist = Math.hypot(E.x - A.x, E.y - A.y);
+  rope.total = Math.max(dist * 1.08, 140); // total string length
+  rope.seg = rope.total / SEGMENTS;
+  const slack = rope.total - dist;
+
+  rope.pts = [];
+  for (let i = 0; i <= SEGMENTS; i++) {
+    const t = i / SEGMENTS;
+    const x = A.x + (E.x - A.x) * t;
+    const y = A.y + (E.y - A.y) * t + Math.sin(Math.PI * t) * slack * 0.5;
+    rope.pts.push({ x, y, px: x, py: y });
+  }
+}
+
+function initThread() {
+  sizeThread();
+  thread.ropes = state.platforms.map((p, index) => {
+    const [color, accent] = BRAND[p.id] || ['#777777', '#dddddd'];
+    return { id: p.id, index, color, accent, knob: { x: 0, y: 0 }, pts: [], total: 0, seg: 0, grab: null };
+  });
+  for (const rope of thread.ropes) {
+    rope.knob = restPoint(rope.index);
+    initRope(rope);
+  }
+}
+
+// One physics step for one rope.
+function simulate(rope) {
+  const pts = rope.pts;
+  const last = pts.length - 1;
+  const A = thread.anchor;
+
+  // Ends are pinned: one to the source box, one to the knob.
+  for (const [p, x, y] of [[pts[0], A.x, A.y], [pts[last], rope.knob.x, rope.knob.y]]) {
+    p.x = x; p.y = y; p.px = x; p.py = y;
+  }
+
+  // Verlet integration: move each free point by its last motion plus gravity.
+  for (let i = 1; i < last; i++) {
+    const p = pts[i];
+    if (p === rope.grab) continue; // a point being dragged follows the pointer
+    const vx = (p.x - p.px) * DAMPING;
+    const vy = (p.y - p.py) * DAMPING;
+    p.px = p.x;
+    p.py = p.y;
+    p.x += vx;
+    p.y += vy + GRAVITY;
+  }
+
+  // Keep every segment at its length.
+  for (let k = 0; k < ITERATIONS; k++) {
+    for (let i = 0; i < last; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const aFixed = i === 0 || a === rope.grab;
+      const bFixed = i + 1 === last || b === rope.grab;
+      if (aFixed && bFixed) continue;
+
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const d = Math.hypot(dx, dy) || 1e-4;
+      const diff = (d - rope.seg) / d;
+      let wa = 0.5;
+      let wb = 0.5;
+      if (aFixed) { wa = 0; wb = 1; }
+      else if (bFixed) { wa = 1; wb = 0; }
+
+      a.x += dx * diff * wa;
+      a.y += dy * diff * wa;
+      b.x -= dx * diff * wb;
+      b.y -= dy * diff * wb;
+    }
+  }
+}
+
+// Draw a smooth curve through the rope's points, with an optional offset.
+function curvePath(ctx, pts, ox, oy) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x + ox, pts[0].y + oy);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const midX = (pts[i].x + pts[i + 1].x) / 2 + ox;
+    const midY = (pts[i].y + pts[i + 1].y) / 2 + oy;
+    ctx.quadraticCurveTo(pts[i].x + ox, pts[i].y + oy, midX, midY);
+  }
+  const end = pts[pts.length - 1];
+  ctx.lineTo(end.x + ox, end.y + oy);
+}
+
+function drawRope(rope) {
+  const ctx = thread.ctx;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // soft shadow under the string
+  curvePath(ctx, rope.pts, 1.5, 3.5);
+  ctx.strokeStyle = 'rgba(40, 30, 10, 0.28)';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  // the string itself, in the platform colour
+  curvePath(ctx, rope.pts, 0, 0);
+  ctx.strokeStyle = rope.color;
+  ctx.lineWidth = 5;
+  ctx.stroke();
+
+  // twisted-strand look: a fine dashed second colour
+  curvePath(ctx, rope.pts, 0, 0);
+  ctx.strokeStyle = rope.accent;
+  ctx.lineWidth = 1.8;
+  ctx.setLineDash([3, 4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // light catching the top edge
+  curvePath(ctx, rope.pts, -1, -1.2);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+}
+
+function drawKnob(rope) {
+  const ctx = thread.ctx;
+  const { x, y } = rope.knob;
+  const r = rope.hot ? 11 : 9;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(40, 30, 10, 0.35)';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetY = 2;
+  const g = ctx.createRadialGradient(x - 3, y - 3, 1, x, y, r);
+  g.addColorStop(0, rope.accent);
+  g.addColorStop(1, rope.color);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function drawAnchor() {
+  const ctx = thread.ctx;
+  const { x, y } = thread.anchor;
+  ctx.fillStyle = '#8c8476';
+  ctx.strokeStyle = '#3b352c';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(x, y, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+}
+
+function tick() {
+  const { ctx, W, H } = thread;
+  ctx.clearRect(0, 0, W, H);
+  if (W) {
+    for (const rope of thread.ropes) simulate(rope);
+    for (const rope of thread.ropes) drawRope(rope);
+    for (const rope of thread.ropes) drawKnob(rope);
+    drawAnchor();
+  }
+  requestAnimationFrame(tick);
+}
+
+// Hit tests
+function knobAt(x, y) {
+  return thread.ropes.find((r) => Math.hypot(x - r.knob.x, y - r.knob.y) < 14) || null;
+}
+
+function pointAt(x, y) {
+  let best = null;
+  let bestDist = 12;
+  for (const rope of thread.ropes) {
+    for (let i = 1; i < rope.pts.length - 1; i++) {
+      const p = rope.pts[i];
+      const d = Math.hypot(x - p.x, y - p.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { rope, point: p };
+      }
+    }
+  }
+  return best;
+}
+
+// Keep a knob inside the zone and within the string's length.
+function moveKnob(rope, x, y) {
+  const A = thread.anchor;
+  const dx = x - A.x;
+  const dy = y - A.y;
+  const maxLen = rope.total * 0.97;
+  const d = Math.hypot(dx, dy);
+  let nx = x;
+  let ny = y;
+  if (d > maxLen) {
+    nx = A.x + (dx * maxLen) / d;
+    ny = A.y + (dy * maxLen) / d;
+  }
+  rope.knob.x = Math.min(Math.max(nx, 4), thread.W - 4);
+  rope.knob.y = Math.min(Math.max(ny, 4), thread.H - 4);
+}
+
+thread.canvas.addEventListener('pointerdown', (event) => {
+  const p = localXY(event);
+  const knob = knobAt(p.x, p.y);
+  if (knob) {
+    thread.drag = { type: 'knob', rope: knob };
+  } else {
+    const hit = pointAt(p.x, p.y);
+    if (!hit) return;
+    hit.rope.grab = hit.point;
+    thread.drag = { type: 'point', rope: hit.rope, point: hit.point };
+  }
+  thread.canvas.setPointerCapture(event.pointerId);
+  thread.canvas.classList.add('grabbing');
+  event.preventDefault();
+});
+
+thread.canvas.addEventListener('pointermove', (event) => {
+  const p = localXY(event);
+  if (!thread.drag) {
+    const hot = knobAt(p.x, p.y);
+    for (const rope of thread.ropes) rope.hot = rope === hot;
+    thread.canvas.style.cursor = hot || pointAt(p.x, p.y) ? 'grab' : 'default';
+    return;
+  }
+  if (thread.drag.type === 'knob') {
+    moveKnob(thread.drag.rope, p.x, p.y);
+  } else {
+    const pt = thread.drag.point;
+    pt.x = Math.min(Math.max(p.x, 0), thread.W);
+    pt.y = Math.min(Math.max(p.y, 0), thread.H);
+    pt.px = pt.x;
+    pt.py = pt.y;
+  }
+});
+
+function endDrag() {
+  if (thread.drag && thread.drag.type === 'point') thread.drag.rope.grab = null;
+  thread.drag = null;
+  thread.canvas.classList.remove('grabbing');
+}
+thread.canvas.addEventListener('pointerup', endDrag);
+thread.canvas.addEventListener('pointercancel', endDrag);
+thread.canvas.addEventListener('pointerleave', () => {
+  for (const rope of thread.ropes) rope.hot = false;
+});
+
+// Double-click a knob to snap its thread back to where its card is.
+thread.canvas.addEventListener('dblclick', (event) => {
+  const p = localXY(event);
+  const rope = knobAt(p.x, p.y);
+  if (!rope) return;
+  rope.knob = restPoint(rope.index);
+  initRope(rope);
+});
+
+new ResizeObserver(() => sizeThread()).observe(thread.canvas);
+
 // ---------- platform cards (read-only: they follow the one caption) ----------
 
 function buildCard(p) {
@@ -239,6 +595,7 @@ function renderPlatforms(list) {
   els.platforms.innerHTML = '';
   for (const p of list) els.platforms.appendChild(buildCard(p));
   refreshCards();
+  initThread();
 }
 
 els.caption.addEventListener('input', refreshCards);
@@ -335,6 +692,7 @@ els.platforms.addEventListener('change', (event) => {
 // ---------- start ----------
 
 async function init() {
+  requestAnimationFrame(tick);
   try {
     state.platforms = await api('/api/platforms');
     renderPlatforms(state.platforms);

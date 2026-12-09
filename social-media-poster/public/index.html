@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="paper">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,10 @@
 </head>
 <body>
   <header class="top">
-    <h1>SOCIAL MEDIA POSTER</h1>
+    <div class="top-row">
+      <h1>SOCIAL MEDIA POSTER</h1>
+      <button type="button" class="ghost" id="theme">Switch to black</button>
+    </div>
     <p>Drop a video, write one caption, and send it out. You add the audio and press publish in each app.</p>
   </header>
 
@@ -36,7 +39,9 @@
       <p class="hint" id="post-hint">Upload a video to begin.</p>
     </section>
 
-    <div class="stem" aria-hidden="true"></div>
+    <div class="thread-zone" aria-label="Thread. Drag a coloured knob, or pull the string.">
+      <canvas id="thread"></canvas>
+    </div>
 
     <section class="branches" id="platforms" aria-label="Platforms"></section>
   </main>
