@@ -42,9 +42,9 @@ const STATUS_TEXT = {
 const state = {
   upload: null, // { id, name, size }
   platforms: [],
-  linked: {}, // platform id -> caption still follows the master caption
   lastStatus: {}, // platform id -> last status we logged
   jobId: null,
+  jobDone: true,
 };
 
 // ---------- small helpers ----------
@@ -72,6 +72,11 @@ function formatSize(bytes) {
   return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 }
 
+// The one caption. Every platform card reads from here.
+function caption() {
+  return els.caption.value;
+}
+
 function cardFor(id) {
   return els.platforms.querySelector(`.card[data-id="${id}"]`);
 }
@@ -80,12 +85,37 @@ function selectedCards() {
   return [...els.platforms.querySelectorAll('.card')].filter((card) => card.querySelector('.include input').checked);
 }
 
+function overLimit(card) {
+  return caption().length > Number(card.dataset.limit);
+}
+
+// Update every card's preview and counter from the one caption box.
+function refreshCards() {
+  const text = caption();
+  for (const card of els.platforms.querySelectorAll('.card')) {
+    const limit = Number(card.dataset.limit);
+    const preview = card.querySelector('[data-preview]');
+    preview.textContent = text || 'Your caption will appear here.';
+    preview.classList.toggle('empty', !text);
+    const count = card.querySelector('.count');
+    count.textContent = `${text.length} / ${limit}`;
+    count.classList.toggle('over', text.length > limit);
+  }
+  updatePostButton();
+}
+
 function updatePostButton() {
-  const count = selectedCards().length;
-  els.post.disabled = !state.upload || count === 0 || (state.jobId && !state.jobDone);
+  const cards = selectedCards();
+  const tooLong = cards.filter(overLimit);
+  const busy = state.jobId && !state.jobDone;
+  els.post.disabled = !state.upload || cards.length === 0 || tooLong.length > 0 || busy;
+
   if (!state.upload) els.hint.textContent = 'Upload a video to begin.';
-  else if (count === 0) els.hint.textContent = 'Pick at least one platform.';
-  else els.hint.textContent = `Ready to send to ${count} platform${count === 1 ? '' : 's'}.`;
+  else if (cards.length === 0) els.hint.textContent = 'Pick at least one platform.';
+  else if (tooLong.length) {
+    const names = tooLong.map((c) => c.querySelector('strong').textContent).join(', ');
+    els.hint.textContent = `Too long for ${names}. Shorten the caption above or untick them.`;
+  } else els.hint.textContent = `Ready to send to ${cards.length} platform${cards.length === 1 ? '' : 's'}.`;
 }
 
 // ---------- upload ----------
@@ -157,19 +187,20 @@ els.reveal.addEventListener('click', () => {
   );
 });
 
-// ---------- platform cards ----------
+// ---------- platform cards (read-only: they follow the one caption) ----------
 
 function buildCard(p) {
   const card = document.createElement('article');
   card.className = 'card';
   card.dataset.id = p.id;
+  card.dataset.limit = p.captionLimit;
   card.innerHTML = `
     <div class="card-head">
       <span class="icon" aria-hidden="true">${ICONS[p.id] || ''}</span>
       <label class="include"><input type="checkbox" checked> <strong></strong></label>
       <span class="mode ${p.mode}">${p.mode === 'api' ? 'Auto upload' : 'Browser'}</span>
     </div>
-    <textarea rows="4" aria-label="${p.name} caption"></textarea>
+    <p class="preview" data-preview></p>
     <p class="count"></p>
     <p class="status" data-status>Not posted yet</p>
     <p class="setup">${p.setup}</p>
@@ -182,30 +213,18 @@ function buildCard(p) {
   `;
   card.querySelector('strong').textContent = p.name;
 
-  const textarea = card.querySelector('textarea');
-  const count = card.querySelector('.count');
-  textarea.maxLength = p.captionLimit;
-  const refreshCount = () => {
-    count.textContent = `${textarea.value.length} / ${p.captionLimit}`;
-  };
-  textarea.addEventListener('input', () => {
-    // Typing in a card's own box stops it from following the master caption.
-    state.linked[p.id] = false;
-    refreshCount();
+  card.querySelector('.include input').addEventListener('change', () => {
+    card.classList.toggle('unchecked', !card.querySelector('.include input').checked);
+    updatePostButton();
   });
-  card.refreshCount = refreshCount;
-  refreshCount();
-
-  card.querySelector('.include input').addEventListener('change', updatePostButton);
 
   card.querySelector('[data-copy]').addEventListener('click', async (event) => {
     try {
-      await navigator.clipboard.writeText(textarea.value);
+      await navigator.clipboard.writeText(caption());
       event.target.textContent = 'Copied';
       setTimeout(() => (event.target.textContent = 'Copy caption'), 1500);
     } catch {
-      textarea.select();
-      log(`${p.name}: press Ctrl+C or Cmd+C to copy the caption.`);
+      log(`${p.name}: could not copy automatically. Select the caption above and copy it.`);
     }
   });
 
@@ -218,19 +237,11 @@ function buildCard(p) {
 
 function renderPlatforms(list) {
   els.platforms.innerHTML = '';
-  for (const p of list) {
-    state.linked[p.id] = true;
-    els.platforms.appendChild(buildCard(p));
-  }
+  for (const p of list) els.platforms.appendChild(buildCard(p));
+  refreshCards();
 }
 
-els.caption.addEventListener('input', () => {
-  for (const card of els.platforms.querySelectorAll('.card')) {
-    if (!state.linked[card.dataset.id]) continue;
-    card.querySelector('textarea').value = els.caption.value;
-    card.refreshCount();
-  }
-});
+els.caption.addEventListener('input', refreshCards);
 
 // ---------- posting ----------
 
@@ -286,7 +297,6 @@ els.post.addEventListener('click', async () => {
   const cards = selectedCards();
   if (!state.upload || !cards.length) return;
 
-  els.post.disabled = true;
   state.lastStatus = {};
   state.jobDone = false;
   for (const card of els.platforms.querySelectorAll('.card')) {
@@ -294,6 +304,7 @@ els.post.addEventListener('click', async () => {
     card.querySelector('[data-status]').textContent = 'Not posted yet';
     card.querySelector('[data-link]').hidden = true;
   }
+  updatePostButton();
   log(`Sending to ${cards.map((c) => c.querySelector('strong').textContent).join(', ')}`);
 
   try {
@@ -301,10 +312,7 @@ els.post.addEventListener('click', async () => {
       method: 'POST',
       body: JSON.stringify({
         uploadId: state.upload.id,
-        platforms: cards.map((card) => ({
-          id: card.dataset.id,
-          caption: card.querySelector('textarea').value,
-        })),
+        platforms: cards.map((card) => ({ id: card.dataset.id, caption: caption() })),
       }),
     });
     state.jobId = job.id;
@@ -330,7 +338,6 @@ async function init() {
   try {
     state.platforms = await api('/api/platforms');
     renderPlatforms(state.platforms);
-    updatePostButton();
   } catch (err) {
     els.hint.textContent = `Could not load platforms: ${err.message}`;
   }
