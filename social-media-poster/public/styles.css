@@ -1,17 +1,24 @@
 :root {
-  --ink: #161616;
-  --muted: #6b6b6b;
-  --line: #bdbdbd;
-  --paper: #f5f5f3;
-  --card: #ffffff;
-  --accent: #1d4ed8;
-  --ok: #15803d;
-  --warn: #b45309;
-  --bad: #b91c1c;
+  --ink: #f5f5f5;
+  --muted: #9a9a9a;
+  --line: #333333;
+  --line-strong: #5c5c5c;
+  --paper: #000000;
+  --card: #0d0d0d;
+  --card-hover: #161616;
+  --field: #111111;
+  --accent: #ffffff;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --bad: #f87171;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--ink);
   background: var(--paper);
+  color-scheme: dark;
 }
+
+::selection { background: #ffffff; color: #000000; }
+:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
 
 * { box-sizing: border-box; }
 
@@ -78,7 +85,10 @@ main {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  transition: border-color 0.15s, background 0.15s;
 }
+.card:hover { border-color: var(--line-strong); background: var(--card-hover); }
+.card:has(.include input:not(:checked)) { opacity: 0.5; }
 
 /* vertical drop from the bar into each card */
 .card::before {
@@ -106,23 +116,25 @@ main {
   letter-spacing: 0.06em;
   padding: 3px 8px;
   border-radius: 999px;
-  background: #eceff6;
-  color: #2b3a67;
+  background: #1f1f1f;
+  color: var(--muted);
+  border: 1px solid var(--line);
   white-space: nowrap;
 }
-.mode.api { background: #e3f4ea; color: var(--ok); }
+.mode.api { background: #ffffff; color: #000000; border-color: #ffffff; }
 
 .count { margin: 0; font-size: 12px; color: var(--muted); text-align: right; }
 .setup { margin: 0; font-size: 12px; color: var(--muted); }
 
 .status { margin: 0; font-size: 14px; min-height: 1.4em; }
-.status.uploading { color: var(--accent); }
+.status.uploading { color: var(--warn); }
 .status.uploaded, .status.opened { color: var(--ok); }
 .status.error { color: var(--bad); }
 
 .card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.link { font-size: 12px; word-break: break-all; color: var(--accent); }
+.link { font-size: 12px; word-break: break-all; color: var(--ink); text-decoration-color: var(--line-strong); }
+.link:hover { text-decoration-color: var(--ink); }
 
 .done { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
 
@@ -132,10 +144,16 @@ textarea {
   width: 100%;
   font: inherit;
   padding: 10px;
+  color: var(--ink);
+  background: var(--field);
   border: 1px solid var(--line);
   border-radius: 8px;
   resize: vertical;
+  transition: border-color 0.15s;
 }
+textarea:hover { border-color: var(--line-strong); }
+textarea:focus { outline: none; border-color: #ffffff; }
+input[type="checkbox"] { accent-color: #ffffff; width: 16px; height: 16px; }
 
 .field { display: flex; flex-direction: column; gap: 6px; margin: 16px 0 12px; font-size: 14px; color: var(--muted); }
 
@@ -152,8 +170,10 @@ textarea {
   text-align: center;
   color: var(--muted);
   cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
 }
-.drop.over { border-color: var(--accent); background: #eef3ff; color: var(--ink); }
+.drop:hover { border-color: var(--line-strong); color: var(--ink); }
+.drop.over { border-color: #ffffff; background: #1a1a1a; color: var(--ink); }
 
 progress { width: 100%; }
 
@@ -172,14 +192,17 @@ button {
   padding: 9px 14px;
   border-radius: 8px;
   cursor: pointer;
-  border: 1px solid var(--ink);
-  background: var(--card);
+  border: 1px solid #ffffff;
+  background: #000000;
   color: var(--ink);
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
-button:disabled { opacity: 0.4; cursor: not-allowed; }
-button.primary { background: var(--ink); color: #fff; width: 100%; margin-top: 4px; }
-button.ghost { border-color: var(--line); }
-button:not(:disabled):hover { filter: brightness(0.96); }
+button:disabled { opacity: 0.35; cursor: not-allowed; }
+button.primary { background: #ffffff; color: #000000; width: 100%; margin-top: 4px; font-weight: 600; }
+button.primary:not(:disabled):hover { background: #d4d4d4; border-color: #d4d4d4; }
+button.ghost { border-color: var(--line-strong); background: transparent; }
+button.ghost:not(:disabled):hover { background: #ffffff; color: #000000; border-color: #ffffff; }
+button:not(:disabled):active { transform: scale(0.98); }
 
 .hint { margin: 10px 0 0; font-size: 13px; color: var(--muted); text-align: center; }
 
@@ -187,7 +210,8 @@ button:not(:disabled):hover { filter: brightness(0.96); }
 
 .activity { max-width: 1100px; margin: 40px auto 0; }
 .activity ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
-.activity li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+.activity li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; animation: rise 0.2s ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .activity li.muted { color: var(--muted); border-style: dashed; }
 
 /* ---------- small screens: stack the branches ---------- */
