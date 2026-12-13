@@ -69,7 +69,7 @@ window.SITE_DATA = {
   "accent": "#E3B23C",
   "comments": {
     "provider": "native",
-    "turnstileSiteKey": ""
+    "turnstileSiteKey": "0x4AAAAAAGtAaXGoNtJoi3xw"
   },
   "releases": [
     {
